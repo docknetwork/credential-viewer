@@ -47,7 +47,9 @@ describe('handler', () => {
     const config = testConfig({ CACHE_SECONDS: '60' });
     const open = await run(mockReq({ path: 'abc' }), { config });
     expect(open.headers['cache-control']).toContain('public');
-    const locked = await run(mockReq({ path: 'locked', query: { p: b64('hunter22') } }), { config });
+    const locked = await run(mockReq({ path: 'locked', query: { p: b64('hunter22') } }), {
+      config,
+    });
     expect(locked.headers['cache-control']).toBe('private, no-store');
   });
 
@@ -113,7 +115,9 @@ describe('handler', () => {
     });
 
     it('re-prompts on a wrong password', async () => {
-      const res = await run(mockReq({ path: 'locked', html: true, method: 'POST', body: { p: 'nope' } }));
+      const res = await run(
+        mockReq({ path: 'locked', html: true, method: 'POST', body: { p: 'nope' } })
+      );
       expect(res.statusCode).toBe(401);
       expect(res.body).toContain('Invalid password');
     });
@@ -151,10 +155,7 @@ describe('handler', () => {
         ...credential,
         issuer: { id: 'did:x', name: '<script>x()</script>', logo: 'https://a" onerror="x()' },
       };
-      const res = await run(
-        mockReq({ html: true, method: 'POST', body: { d: evil } }),
-        { config }
-      );
+      const res = await run(mockReq({ html: true, method: 'POST', body: { d: evil } }), { config });
       expect(res.body).not.toContain('<script>x()');
       expect(res.body).not.toContain('" onerror="');
     });

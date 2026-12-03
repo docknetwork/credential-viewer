@@ -14,3 +14,11 @@ export class InvalidPasswordError extends Error {
     this.code = 'INVALID_PASSWORD';
   }
 }
+
+// Thrown by a source's write() with { overwrite: false } when the object already exists.
+export class AlreadyExistsError extends Error {
+  constructor(message = 'A credential with this key already exists') {
+    super(message);
+    this.code = 'ALREADY_EXISTS';
+  }
+}

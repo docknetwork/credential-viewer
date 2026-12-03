@@ -25,7 +25,7 @@ const credential = parseCredential(await fs.readFile(input, 'utf8'));
 const envelope = await encryptCredential(credential, password);
 const location = await createSourceFromConfig(config).write(
   objectName(key, true),
-  `${JSON.stringify(envelope, null, 2)}\n`,
+  `${JSON.stringify(envelope, null, 2)}\n`
 );
 
 const link = `${config.siteUrl}/${key}`;

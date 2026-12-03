@@ -21,6 +21,9 @@ export function getConfig(env = process.env) {
     // true: credentials are stored encrypted and the viewer's password decrypts them
     encryptedCredentials: env.CREDENTIALS_ENCRYPTED === 'true',
     credentialsDir: env.CREDENTIALS_DIR || '',
+    // Store API (POST /api/credentials). Off unless set. Format: name:token,name:token
+    // Parsed and validated by store-handler.js.
+    storeApiTokens: env.STORE_API_TOKENS || '',
     s3: {
       bucket: env.S3_BUCKET || '',
       prefix: env.S3_PREFIX || '',

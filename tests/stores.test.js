@@ -76,9 +76,11 @@ describe('encrypted credential store', () => {
 
   it('rejects a wrong password', async () => {
     const { store } = await storeWith('abc', 'right');
-    await expect(store.get('https://viewer.test/abc', { password: 'wrong' })).rejects.toMatchObject({
-      code: 'INVALID_PASSWORD',
-    });
+    await expect(store.get('https://viewer.test/abc', { password: 'wrong' })).rejects.toMatchObject(
+      {
+        code: 'INVALID_PASSWORD',
+      }
+    );
   });
 
   it('asks for a password before reading the source', async () => {
@@ -112,8 +114,19 @@ describe('file source', () => {
     expect((await store.get('https://viewer.test/demo')).credential).toBeTruthy();
     const locked = createCredentialStore({ source, encrypted: true });
     expect(
-      (await locked.get('https://viewer.test/demo-locked', { password: 's3cret-pass' })).credential,
+      (await locked.get('https://viewer.test/demo-locked', { password: 's3cret-pass' })).credential
     ).toBeTruthy();
+  });
+
+  it('refuses to overwrite when asked', async () => {
+    const source = createFileSource({ dir });
+    await source.write('a.json', 'first', { overwrite: false });
+    await expect(source.write('a.json', 'second', { overwrite: false })).rejects.toMatchObject({
+      code: 'ALREADY_EXISTS',
+    });
+    expect(await source.read('a.json')).toBe('first');
+    await source.write('a.json', 'third');
+    expect(await source.read('a.json')).toBe('third');
   });
 
   it('surfaces read errors other than a missing file', async () => {
@@ -131,6 +144,9 @@ describe('s3 source', () => {
         this.sent.push(command);
         const { Key, Body } = command.input;
         if (command instanceof PutObjectCommand) {
+          if (command.input.IfNoneMatch === '*' && Key in objects) {
+            throw Object.assign(new Error('exists'), { $metadata: { httpStatusCode: 412 } });
+          }
           objects[Key] = Body;
           return {};
         }
@@ -147,7 +163,9 @@ describe('s3 source', () => {
 
   it('requires a bucket', () => {
     expect(() => createS3Source({})).toThrow(/S3_BUCKET/);
-    expect(() => createSourceFromConfig(getConfig({ CREDENTIAL_STORE: 's3' }))).toThrow(/S3_BUCKET/);
+    expect(() => createSourceFromConfig(getConfig({ CREDENTIAL_STORE: 's3' }))).toThrow(
+      /S3_BUCKET/
+    );
   });
 
   it('reads objects under the prefix', async () => {
@@ -169,7 +187,7 @@ describe('s3 source', () => {
     const denied = Object.assign(new Error('denied'), { name: 'AccessDenied' });
     expect(await createS3Source({ bucket: 'b', client: failing(notFound) }).read('a')).toBeNull();
     await expect(createS3Source({ bucket: 'b', client: failing(denied) }).read('a')).rejects.toBe(
-      denied,
+      denied
     );
   });
 
@@ -182,9 +200,31 @@ describe('s3 source', () => {
     expect(await store.get('https://viewer.test/abc', { password: 'pw' })).toEqual({ credential });
   });
 
+  it('uses a conditional put when overwriting is not allowed', async () => {
+    const client = fakeClient();
+    const source = createS3Source({ bucket: 'b', client });
+    await source.write('a.json', 'first', { overwrite: false });
+    expect(client.sent[0].input.IfNoneMatch).toBe('*');
+    await expect(source.write('a.json', 'second', { overwrite: false })).rejects.toMatchObject({
+      code: 'ALREADY_EXISTS',
+    });
+    await source.write('a.json', 'third');
+    expect(client.sent[2].input).not.toHaveProperty('IfNoneMatch');
+    expect(await source.read('a.json')).toBe('third');
+  });
+
+  it('surfaces write errors other than an existing object', async () => {
+    const denied = Object.assign(new Error('denied'), { $metadata: { httpStatusCode: 403 } });
+    const source = createS3Source({
+      bucket: 'b',
+      client: { send: async () => Promise.reject(denied) },
+    });
+    await expect(source.write('a.json', 'x', { overwrite: false })).rejects.toBe(denied);
+  });
+
   it('is built from S3_* environment variables', async () => {
     const source = createSourceFromConfig(
-      getConfig({ CREDENTIAL_STORE: 's3', S3_BUCKET: 'b', S3_ENDPOINT: 'http://127.0.0.1:1' }),
+      getConfig({ CREDENTIAL_STORE: 's3', S3_BUCKET: 'b', S3_ENDPOINT: 'http://127.0.0.1:1' })
     );
     expect(typeof source.read).toBe('function');
   });
@@ -193,7 +233,7 @@ describe('s3 source', () => {
 describe('createSourceFromConfig', () => {
   it('rejects unknown store types', () => {
     expect(() => createSourceFromConfig(getConfig({ CREDENTIAL_STORE: 'nope' }))).toThrow(
-      /Unknown CREDENTIAL_STORE/,
+      /Unknown CREDENTIAL_STORE/
     );
   });
 });

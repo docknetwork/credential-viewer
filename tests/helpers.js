@@ -1,4 +1,5 @@
 import { getConfig } from '../src/config.js';
+import { AlreadyExistsError } from '../src/errors.js';
 
 export function mockRes() {
   return {
@@ -33,8 +34,7 @@ export function mockReq({ path, query = {}, body, html = false, method = 'GET' }
   };
 }
 
-export const testConfig = (env = {}) =>
-  getConfig({ SITE_URL: 'https://viewer.test', ...env });
+export const testConfig = (env = {}) => getConfig({ SITE_URL: 'https://viewer.test', ...env });
 
 export const credential = {
   '@context': ['https://www.w3.org/2018/credentials/v1'],
@@ -51,7 +51,10 @@ export function createMemorySource(files = {}) {
   return {
     objects,
     read: async (name) => objects.get(name) ?? null,
-    write: async (name, body) => {
+    write: async (name, body, { overwrite = true } = {}) => {
+      if (!overwrite && objects.has(name)) {
+        throw new AlreadyExistsError();
+      }
       objects.set(name, body);
       return name;
     },

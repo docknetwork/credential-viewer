@@ -8,7 +8,10 @@ const KEY_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 // The key is the last path segment of the credential ID.
 export function keyFromId(id) {
-  const key = String(id ?? '').split('/').filter(Boolean).pop();
+  const key = String(id ?? '')
+    .split('/')
+    .filter(Boolean)
+    .pop();
   return key && KEY_PATTERN.test(key) ? key : null;
 }
 

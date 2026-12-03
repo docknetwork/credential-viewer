@@ -14,7 +14,8 @@
     "build": "npm run copystyles && next build --webpack",
     "start": "next start -p 3001",
     "lint": "eslint --ext .js,.mjs pages src scripts tests",
-    "test": "vitest run --coverage ./tests/"
+    "test": "vitest run --coverage ./tests/",
+    "generate-token": "node scripts/generate-token.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1184.0",
