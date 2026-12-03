@@ -1,0 +1,20 @@
+{
+  "includes": ["**/*.{ts,tsx,js,jsx,mjs}"],
+  "excludes": ["**/public", "**/locales", "**/coverage", "**/node_modules", "**/*-lock.json", ".next", ".turbo"],
+  "plugins": [
+    "https://plugins.dprint.dev/prettier-0.72.0.json@6e7af2cb2182a5a11358d3adde9ae0ef3b94b7d2e5dcfdd252e3f7c3916541fe"
+  ],
+  "prettier": {
+    "bracketSpacing": true,
+    "jsxSingleQuote": false,
+    "printWidth": 100,
+    "proseWrap": "always",
+    "quoteProps": "as-needed",
+    "semi": true,
+    "singleQuote": true,
+    "tabWidth": 2,
+    "trailingComma": "es5",
+    "useTabs": false,
+    "bracketSameLine": true
+  }
+}
