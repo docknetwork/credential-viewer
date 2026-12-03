@@ -16,8 +16,16 @@ export function getConfig(env = process.env) {
     showVerifiedBadge: env.SHOW_VERIFIED_BADGE === 'true',
     verifiedTooltip:
       env.VERIFIED_TOOLTIP || 'This credential has been verified by the issuing organization.',
-    credentialsDir: env.CREDENTIALS_DIR || '',
-    // Example stores: 'file' (plaintext) or 'encrypted-file' (password decrypts the credential)
+    // Where credentials live: 'file' (CREDENTIALS_DIR) or 's3' (S3_BUCKET + S3_PREFIX)
     credentialStore: env.CREDENTIAL_STORE || 'file',
+    // true: credentials are stored encrypted and the viewer's password decrypts them
+    encryptedCredentials: env.CREDENTIALS_ENCRYPTED === 'true',
+    credentialsDir: env.CREDENTIALS_DIR || '',
+    s3: {
+      bucket: env.S3_BUCKET || '',
+      prefix: env.S3_PREFIX || '',
+      endpoint: env.S3_ENDPOINT || undefined,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE === 'true',
+    },
   };
 }

@@ -8,7 +8,7 @@ Rendering uses [prettyvc](https://github.com/docknetwork/prettyvc), including it
 [Liquid](https://liquidjs.com/) templates (`credential.prettyVC`).
 
 The viewer runs entirely on your own infrastructure. It reads credentials from **your** storage
-and calls no external services.
+(a directory or an S3 bucket) and calls no other services.
 
 ## Quick start
 
@@ -18,7 +18,7 @@ npm run dev          # http://127.0.0.1:3001
 ```
 
 - `http://127.0.0.1:3001/demo`: a plain credential from `data/credentials/demo.json`
-- With `CREDENTIAL_STORE=encrypted-file npm run dev`, `http://127.0.0.1:3001/demo-locked` is a
+- With `CREDENTIALS_ENCRYPTED=true npm run dev`, `http://127.0.0.1:3001/demo-locked` is a
   password-protected credential (password `s3cret-pass`)
 
 Configuration is via environment variables; see [example.env](example.env).
@@ -35,9 +35,74 @@ GET /<key>                         id = ${CREDENTIAL_BASE_URI}/<key>
 The password comes from the password form (POST field `p`) or from a share link
 (`?p=<base64 password>`).
 
-## Plugging in your storage
+## Storage
 
-Edit [src/adapters.js](src/adapters.js). A credential store is one async function:
+Two settings choose how credentials are stored. Both are environment variables:
+
+| | `CREDENTIALS_ENCRYPTED=false` (default) | `CREDENTIALS_ENCRYPTED=true` |
+|---|---|---|
+| `CREDENTIAL_STORE=file` (default) | `$CREDENTIALS_DIR/<key>.json` | `$CREDENTIALS_DIR/<key>.enc.json` |
+| `CREDENTIAL_STORE=s3` | `s3://$S3_BUCKET/$S3_PREFIX<key>.json` | `s3://$S3_BUCKET/$S3_PREFIX<key>.enc.json` |
+
+`<key>` is the last path segment of the credential ID. A plain `.json` file holds the
+credential JSON or a JWT.
+
+### Passwords
+
+Passwords exist only in encrypted mode, and **no password or password hash is stored**. Each
+credential is encrypted with its own password (scrypt + AES-256-GCM). When a viewer submits a
+password, the viewer tries to decrypt the credential with it. A wrong password fails
+decryption, and the form is shown again. As a result:
+
+- The server cannot read a credential without its password, and a lost password cannot be
+  recovered. Keep the original credential if you might need to reissue the link.
+- Every attempt, right or wrong, costs one scrypt derivation (roughly 50–100 ms of CPU and
+  32 MB of memory). Rate-limit at your proxy (see [Security notes](#security-notes)).
+- The password is asked for before storage is read, so nobody without a password can tell
+  whether a key exists.
+
+To encrypt a credential, save it to the configured store and get its share links:
+
+```bash
+CREDENTIAL_PASSWORD='...' node scripts/encrypt-credential.mjs credential.json my-key
+```
+
+The script uses the same environment variables as the viewer, so with `CREDENTIAL_STORE=s3` it
+uploads to the bucket. The password is read from the environment so that it does not end up in
+shell history. If it is not set, a random password is generated.
+
+### S3
+
+```bash
+CREDENTIAL_STORE=s3
+S3_BUCKET=my-credentials
+S3_PREFIX=credentials/      # optional
+AWS_REGION=us-east-1
+```
+
+AWS credentials come from the standard SDK chain: `AWS_ACCESS_KEY_ID` /
+`AWS_SECRET_ACCESS_KEY`, `AWS_PROFILE`, or an attached IAM role. The viewer needs
+`s3:GetObject` on the prefix. It also needs `s3:ListBucket` on the bucket: without it, S3
+answers 403 instead of 404 for missing keys, and the viewer shows an error instead of "not
+found". The encrypt script also needs `s3:PutObject`. For S3-compatible services (MinIO,
+Cloudflare R2), also set `S3_ENDPOINT` and, usually, `S3_FORCE_PATH_STYLE=true`.
+
+The AWS SDK is loaded only when `CREDENTIAL_STORE=s3`.
+
+### Other storage
+
+To read from somewhere else, write a source with `read(name)` (return the object's text, or
+`null` if it doesn't exist) and `write(name, body)` (used by the encrypt script), then wrap it
+with `createCredentialStore` in [src/adapters.js](src/adapters.js). The password model above
+still applies. [file-source.js](src/stores/file-source.js) and
+[s3-source.js](src/stores/s3-source.js) are examples.
+
+```js
+export const credentialStore = createCredentialStore({ source: mySource, encrypted: true });
+```
+
+To change the password model as well, replace `credentialStore` entirely. It is one async
+function:
 
 ```js
 export const credentialStore = {
@@ -49,23 +114,6 @@ export const credentialStore = {
   },
 };
 ```
-
-The store decides what a password means. Two examples are included:
-
-| Store | Password model | Files |
-|---|---|---|
-| [file-store.js](src/stores/file-store.js) | none | `data/credentials/<key>.json` |
-| [encrypted-file-store.js](src/stores/encrypted-file-store.js) | the password **decrypts** the credential (scrypt + AES-256-GCM) | `data/credentials/<key>.enc.json` |
-| [memory-store.js](src/stores/memory-store.js) | the password is an **access check** | in memory (used by tests) |
-
-To encrypt a credential for the encrypted-file store and get its share links:
-
-```bash
-CREDENTIAL_PASSWORD='...' node scripts/encrypt-credential.mjs credential.json my-key
-```
-
-The password is read from the environment so that it does not end up in shell history. If it is
-not set, a random password is generated.
 
 ## The "Verified" badge
 

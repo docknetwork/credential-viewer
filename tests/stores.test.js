@@ -1,58 +1,69 @@
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import os from 'os';
 import path from 'path';
+import { getConfig } from '../src/config.js';
 import {
-  createEncryptedFileStore,
-  encryptCredential,
-} from '../src/stores/encrypted-file-store.js';
-import { createFileStore } from '../src/stores/file-store.js';
-import { credential } from './helpers.js';
+  createCredentialStore,
+  createSourceFromConfig,
+  keyFromId,
+} from '../src/stores/credential-store.js';
+import { encryptCredential } from '../src/stores/envelope.js';
+import { createFileSource } from '../src/stores/file-source.js';
+import { createS3Source } from '../src/stores/s3-source.js';
+import { credential, createMemorySource } from './helpers.js';
 
-let dir;
-beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), 'cv-'));
-  return () => rmSync(dir, { recursive: true, force: true });
+describe('keyFromId', () => {
+  it('uses the last path segment and rejects unsafe keys', () => {
+    expect(keyFromId('https://viewer.test/abc')).toBe('abc');
+    expect(keyFromId('https://viewer.test/abc/')).toBe('abc');
+    expect(keyFromId('https://viewer.test/..')).toBeNull();
+    expect(keyFromId('')).toBeNull();
+    expect(keyFromId(undefined)).toBeNull();
+  });
 });
 
-describe('file store', () => {
-  it('reads a JSON credential by the last path segment of the ID', async () => {
-    writeFileSync(path.join(dir, 'abc.json'), JSON.stringify(credential));
-    const store = createFileStore({ dir });
+describe('plaintext credential store', () => {
+  it('reads a JSON credential', async () => {
+    const source = createMemorySource({ 'abc.json': JSON.stringify(credential) });
+    const store = createCredentialStore({ source });
     expect(await store.get('https://viewer.test/abc')).toEqual({ credential });
   });
 
   it('returns a JWT credential as a string', async () => {
-    writeFileSync(path.join(dir, 'jwt.json'), 'a.b.c\n');
-    const store = createFileStore({ dir });
+    const store = createCredentialStore({ source: createMemorySource({ 'jwt.json': 'a.b.c\n' }) });
     expect(await store.get('https://viewer.test/jwt')).toEqual({ credential: 'a.b.c' });
   });
 
-  it('returns null for missing files and unsafe keys', async () => {
-    const store = createFileStore({ dir });
+  it('returns null for missing objects and unsafe keys without reading them', async () => {
+    const source = createMemorySource();
+    const read = vi.spyOn(source, 'read');
+    const store = createCredentialStore({ source });
     expect(await store.get('https://viewer.test/missing')).toBeNull();
     expect(await store.get('https://viewer.test/..')).toBeNull();
-    expect(await store.get('')).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('encrypted file store', () => {
-  async function save(key, password) {
+describe('encrypted credential store', () => {
+  async function storeWith(key, password) {
     const envelope = await encryptCredential(credential, password);
-    writeFileSync(path.join(dir, `${key}.enc.json`), JSON.stringify(envelope));
-    return envelope;
+    const source = createMemorySource({ [`${key}.enc.json`]: JSON.stringify(envelope) });
+    return { envelope, source, store: createCredentialStore({ source, encrypted: true }) };
   }
 
   it('decrypts with the right password', async () => {
-    await save('abc', 'correct horse');
-    const store = createEncryptedFileStore({ dir });
+    const { store } = await storeWith('abc', 'correct horse');
     expect(await store.get('https://viewer.test/abc', { password: 'correct horse' })).toEqual({
       credential,
     });
   });
 
-  it('does not store the plaintext', async () => {
-    const envelope = await save('abc', 'pw');
-    expect(JSON.stringify(envelope)).not.toContain('Example Issuer');
+  it('stores neither the plaintext nor the password', async () => {
+    const { envelope } = await storeWith('abc', 'correct horse');
+    const stored = JSON.stringify(envelope);
+    expect(stored).not.toContain('Example Issuer');
+    expect(stored).not.toContain('correct horse');
   });
 
   it('uses a fresh salt and IV for every encryption', async () => {
@@ -64,18 +75,125 @@ describe('encrypted file store', () => {
   });
 
   it('rejects a wrong password', async () => {
-    await save('abc', 'right');
-    const store = createEncryptedFileStore({ dir });
+    const { store } = await storeWith('abc', 'right');
     await expect(store.get('https://viewer.test/abc', { password: 'wrong' })).rejects.toMatchObject({
       code: 'INVALID_PASSWORD',
     });
   });
 
-  it('asks for a password before revealing whether an ID exists', async () => {
-    const store = createEncryptedFileStore({ dir });
+  it('asks for a password before reading the source', async () => {
+    const { source, store } = await storeWith('abc', 'pw');
+    const read = vi.spyOn(source, 'read');
     await expect(store.get('https://viewer.test/missing')).rejects.toMatchObject({
       code: 'PASSWORD_REQUIRED',
     });
+    expect(read).not.toHaveBeenCalled();
     expect(await store.get('https://viewer.test/missing', { password: 'x' })).toBeNull();
+  });
+});
+
+describe('file source', () => {
+  let dir;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'cv-'));
+    return () => rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads and writes files in its directory', async () => {
+    const source = createFileSource({ dir });
+    expect(await source.write('a.json', '{}')).toBe(path.join(dir, 'a.json'));
+    expect(await source.read('a.json')).toBe('{}');
+    expect(await source.read('missing.json')).toBeNull();
+  });
+
+  it('serves the bundled demo credentials', async () => {
+    const source = createSourceFromConfig(getConfig({}));
+    const store = createCredentialStore({ source });
+    expect((await store.get('https://viewer.test/demo')).credential).toBeTruthy();
+    const locked = createCredentialStore({ source, encrypted: true });
+    expect(
+      (await locked.get('https://viewer.test/demo-locked', { password: 's3cret-pass' })).credential,
+    ).toBeTruthy();
+  });
+
+  it('surfaces read errors other than a missing file', async () => {
+    writeFileSync(path.join(dir, 'x'), '');
+    const source = createFileSource({ dir: path.join(dir, 'x') });
+    await expect(source.read('a.json')).rejects.toMatchObject({ code: 'ENOTDIR' });
+  });
+});
+
+describe('s3 source', () => {
+  function fakeClient(objects = {}) {
+    return {
+      sent: [],
+      async send(command) {
+        this.sent.push(command);
+        const { Key, Body } = command.input;
+        if (command instanceof PutObjectCommand) {
+          objects[Key] = Body;
+          return {};
+        }
+        if (command instanceof GetObjectCommand) {
+          if (!(Key in objects)) {
+            throw Object.assign(new Error('missing'), { name: 'NoSuchKey' });
+          }
+          return { Body: { transformToString: async () => objects[Key] } };
+        }
+        throw new Error('unexpected command');
+      },
+    };
+  }
+
+  it('requires a bucket', () => {
+    expect(() => createS3Source({})).toThrow(/S3_BUCKET/);
+    expect(() => createSourceFromConfig(getConfig({ CREDENTIAL_STORE: 's3' }))).toThrow(/S3_BUCKET/);
+  });
+
+  it('reads objects under the prefix', async () => {
+    const client = fakeClient({ 'creds/abc.json': JSON.stringify(credential) });
+    const source = createS3Source({ bucket: 'b', prefix: 'creds', client });
+    const store = createCredentialStore({ source });
+    expect(await store.get('https://viewer.test/abc')).toEqual({ credential });
+    expect(client.sent[0].input).toEqual({ Bucket: 'b', Key: 'creds/abc.json' });
+  });
+
+  it('returns null for missing objects', async () => {
+    const source = createS3Source({ bucket: 'b', client: fakeClient() });
+    expect(await source.read('missing.json')).toBeNull();
+  });
+
+  it('treats a 404 status as missing and surfaces other errors', async () => {
+    const failing = (err) => ({ send: async () => Promise.reject(err) });
+    const notFound = Object.assign(new Error('nf'), { $metadata: { httpStatusCode: 404 } });
+    const denied = Object.assign(new Error('denied'), { name: 'AccessDenied' });
+    expect(await createS3Source({ bucket: 'b', client: failing(notFound) }).read('a')).toBeNull();
+    await expect(createS3Source({ bucket: 'b', client: failing(denied) }).read('a')).rejects.toBe(
+      denied,
+    );
+  });
+
+  it('writes encrypted credentials the encrypted store can read back', async () => {
+    const client = fakeClient();
+    const source = createS3Source({ bucket: 'b', prefix: 'creds/', client });
+    const envelope = JSON.stringify(await encryptCredential(credential, 'pw'));
+    expect(await source.write('abc.enc.json', envelope)).toBe('s3://b/creds/abc.enc.json');
+    const store = createCredentialStore({ source, encrypted: true });
+    expect(await store.get('https://viewer.test/abc', { password: 'pw' })).toEqual({ credential });
+  });
+
+  it('is built from S3_* environment variables', async () => {
+    const source = createSourceFromConfig(
+      getConfig({ CREDENTIAL_STORE: 's3', S3_BUCKET: 'b', S3_ENDPOINT: 'http://127.0.0.1:1' }),
+    );
+    expect(typeof source.read).toBe('function');
+  });
+});
+
+describe('createSourceFromConfig', () => {
+  it('rejects unknown store types', () => {
+    expect(() => createSourceFromConfig(getConfig({ CREDENTIAL_STORE: 'nope' }))).toThrow(
+      /Unknown CREDENTIAL_STORE/,
+    );
   });
 });

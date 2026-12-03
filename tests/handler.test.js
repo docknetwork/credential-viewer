@@ -1,12 +1,21 @@
 import { createHandler } from '../src/handler.js';
-import { createMemoryStore } from '../src/stores/memory-store.js';
+import { createCredentialStore } from '../src/stores/credential-store.js';
+import { encryptCredential } from '../src/stores/envelope.js';
 import { alwaysVerified, noBadge } from '../src/verifiers.js';
-import { credential, mockReq, mockRes, testConfig } from './helpers.js';
+import { credential, createMemorySource, mockReq, mockRes, testConfig } from './helpers.js';
 
-const store = createMemoryStore({
-  'https://viewer.test/abc': { credential },
-  'https://viewer.test/locked': { credential, password: 'hunter22' },
+const plain = createCredentialStore({
+  source: createMemorySource({ 'abc.json': JSON.stringify(credential) }),
 });
+const locked = createCredentialStore({
+  source: createMemorySource({
+    'locked.enc.json': JSON.stringify(await encryptCredential(credential, 'hunter22')),
+  }),
+  encrypted: true,
+});
+const store = {
+  get: (id, opts) => (id.endsWith('/locked') ? locked : plain).get(id, opts),
+};
 
 async function run(req, { config = testConfig(), verifier = noBadge, s = store } = {}) {
   const res = mockRes();

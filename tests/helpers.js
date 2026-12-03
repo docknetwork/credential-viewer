@@ -44,3 +44,16 @@ export const credential = {
   issuanceDate: '2026-01-15T12:00:00.000Z',
   credentialSubject: { id: 'did:example:holder', name: 'Alex Example' },
 };
+
+// A credential store source backed by an object of { name: contents }.
+export function createMemorySource(files = {}) {
+  const objects = new Map(Object.entries(files));
+  return {
+    objects,
+    read: async (name) => objects.get(name) ?? null,
+    write: async (name, body) => {
+      objects.set(name, body);
+      return name;
+    },
+  };
+}
