@@ -1,19 +1,8 @@
 export default {
   reactStrictMode: true,
   poweredByHeader: false,
-  // sanitize-html (via prettyvc) is CJS but requires the ESM-only htmlparser2 tree, so bundle
-  // the whole chain instead of loading it from node_modules at runtime.
-  experimental: { esmExternals: 'loose' },
-  transpilePackages: [
-    '@docknetwork/prettyvc',
-    'sanitize-html',
-    'htmlparser2',
-    'domhandler',
-    'domutils',
-    'dom-serializer',
-    'domelementtype',
-    'entities',
-  ],
+  // Stop `next dev` from writing AGENTS.md (instructions for AI coding assistants).
+  agentRules: false,
   async headers() {
     return [
       {

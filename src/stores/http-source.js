@@ -25,7 +25,7 @@ export function createHttpSource({
   try {
     url = new URL(baseUrl);
   } catch (e) {
-    throw new Error(`CREDENTIALS_URL is not a valid URL: ${baseUrl}`);
+    throw new Error(`CREDENTIALS_URL is not a valid URL: ${baseUrl}`, { cause: e });
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
