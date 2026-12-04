@@ -182,3 +182,14 @@ describe('asset links', () => {
     expect(prompt).toContain('src="/lock-icon.svg"');
   });
 });
+
+describe('QR code', () => {
+  it('encodes the viewer address under SITE_URL, not the credential ID', async () => {
+    const QRCode = (await import('qrcode')).default;
+    const config = testConfig({ SITE_URL: 'https://viewer.example' });
+    const html = (await run(mockReq({ path: 'abc', html: true }), { config })).body;
+    const qr = (url) => QRCode.toDataURL(url, { type: 'png' });
+    expect(html).toContain(await qr('https://viewer.example/abc'));
+    expect(html).not.toContain(await qr(credential.id));
+  });
+});

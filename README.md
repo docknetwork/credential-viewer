@@ -215,7 +215,6 @@ A successful request returns `201 Created`:
 ```json
 {
   "key": "q8cZ3Rk0b1Xv2nYp4LmA9w",
-  "id": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w",
   "url": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w",
   "shareUrl": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w#p=...",
   "password": "Xk2...only included if the viewer generated it"
@@ -552,8 +551,7 @@ Settings are environment variables. In production, put them in `.env` (see
 
 | Setting | Default | Description |
 |---|---|---|
-| `SITE_URL` | `http://127.0.0.1:3001` | Your public address, used in the links the store API and encrypt script return, and as the default `CREDENTIAL_BASE_URI`. **Set this in production.** |
-| `CREDENTIAL_BASE_URI` | `SITE_URL` | The start of credential IDs. A request for `/<key>` looks up `${CREDENTIAL_BASE_URI}/<key>`. |
+| `SITE_URL` | `http://127.0.0.1:3001` | Your public address, used in the links the store API and encrypt script return, and in each credential's QR code. **Set this in production.** |
 | `CREDENTIALS_ENCRYPTED` | `false` | `true` for password-protected credentials. |
 | `CREDENTIAL_STORE` | `file` | `file`, `s3` or `http`. |
 | `CREDENTIALS_DIR` | `./data/credentials` | Folder storage location. |
@@ -631,7 +629,7 @@ export const credentialStore = {
 **How a request is served:**
 
 ```
-GET /<key>                         id = ${CREDENTIAL_BASE_URI}/<key>
+GET /<key>                         id = ${SITE_URL}/<key>  (also what the QR code encodes)
   -> credentialStore.get(id, { password })
   -> Accept: text/html ?  render page (+ verifier.verify(credential) for the badge)
                        :  credential JSON

@@ -166,7 +166,6 @@ export function createStoreHandler({ source, config }) {
     const url = `${config.siteUrl}/${finalKey}`;
     res.status(201).json({
       key: finalKey,
-      id: `${config.credentialBaseUri}/${finalKey}`,
       url,
       shareUrl: shareLink(url, finalPassword),
       ...(!password && { password: finalPassword }),

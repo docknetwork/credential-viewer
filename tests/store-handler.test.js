@@ -76,10 +76,10 @@ describe('store API', () => {
     expect(res.statusCode).toBe(201);
     expect(res.headers['cache-control']).toBe('private, no-store');
 
-    const { key, id, url, shareUrl, password } = res.body;
+    const { key, url, shareUrl, password } = res.body;
     expect(key).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(password.length).toBeGreaterThanOrEqual(24);
-    expect(id).toBe(`https://viewer.test/${key}`);
+    expect(res.body).not.toHaveProperty('id');
     expect(url).toBe(`https://viewer.test/${key}`);
     const link = new URL(shareUrl);
     expect(link.search).toBe('');
@@ -87,7 +87,7 @@ describe('store API', () => {
 
     const stored = source.objects.get(`${key}.enc.json`);
     expect(stored).not.toContain('Example Issuer');
-    expect(await viewerStore.get(id, { password })).toEqual({ credential });
+    expect(await viewerStore.get(url, { password })).toEqual({ credential });
   });
 
   it('uses a caller-chosen key and password, and does not echo the password', async () => {
@@ -124,7 +124,7 @@ describe('store API', () => {
     const { post, viewerStore } = setup();
     const res = await post({ credential: jwt });
     expect(res.statusCode).toBe(201);
-    expect(await viewerStore.get(res.body.id, { password: res.body.password })).toEqual({
+    expect(await viewerStore.get(res.body.url, { password: res.body.password })).toEqual({
       credential: jwt,
     });
   });

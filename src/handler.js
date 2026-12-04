@@ -74,7 +74,9 @@ export function createHandler({ store, verifier, config }) {
 
     const html = wantsHTML(req);
     const key = requestedKey(req);
-    const id = key ? `${config.credentialBaseUri}/${key}` : '';
+    // The viewer address for this credential: what the QR code encodes and what is passed to
+    // the store and verifier as its ID. The default store only uses the key at the end.
+    const id = key ? `${config.siteUrl}/${key}` : '';
 
     // From the password form (POST field `p`; share links submit their #p= fragment the same
     // way) or, for older share links and API clients, a base64 `?p=` query parameter. Prefer

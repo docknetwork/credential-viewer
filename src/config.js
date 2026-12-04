@@ -23,8 +23,6 @@ export function getConfig(env = process.env) {
   const siteUrl = (env.SITE_URL || 'http://127.0.0.1:3001').replace(/\/$/, '');
   return {
     siteUrl,
-    // Credential IDs are `${credentialBaseUri}/${key}`. A request to `/<key>` resolves to that ID.
-    credentialBaseUri: (env.CREDENTIAL_BASE_URI || siteUrl).replace(/\/$/, ''),
     // Rendering a credential passed in the request (?d=base64 or POST body `d`) lets anyone
     // render arbitrary content on your domain. Off unless explicitly enabled.
     allowInlineCredentials: env.ALLOW_INLINE_CREDENTIALS === 'true',
