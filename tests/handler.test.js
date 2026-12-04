@@ -128,6 +128,11 @@ describe('handler', () => {
       expect(res.body).toEqual(credential);
     });
 
+    it('accepts a base64 password in ?password=, as Truvera links used', async () => {
+      const res = await run(mockReq({ path: 'locked', query: { password: b64('hunter22') } }));
+      expect(res.statusCode).toBe(200);
+    });
+
     it('accepts a base64 password in the query string', async () => {
       const res = await run(mockReq({ path: 'locked', query: { p: b64('hunter22') } }));
       expect(res.statusCode).toBe(200);

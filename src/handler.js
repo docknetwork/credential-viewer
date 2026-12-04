@@ -79,8 +79,10 @@ export function createHandler({ store, verifier, config }) {
     // From the password form (POST field `p`; share links submit their #p= fragment the same
     // way) or, for older share links and API clients, a base64 `?p=` query parameter. Prefer
     // POST: query strings end up in server and proxy logs.
+    // `?password=` is accepted too, as Truvera's share links used it.
+    const queryPassword = req.query.p || req.query.password;
     const password =
-      (req.query.p && decodeQueryPassword(req.query.p)) || (req.body && req.body.p) || '';
+      (queryPassword && decodeQueryPassword(queryPassword)) || (req.body && req.body.p) || '';
 
     let raw = config.allowInlineCredentials ? inlineCredential(req) : null;
 

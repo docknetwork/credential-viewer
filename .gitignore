@@ -1,6 +1,8 @@
 node_modules/
 .next/
 coverage/
+# Encrypted credentials waiting to be uploaded (scripts/encrypt-credential.mjs)
+upload/
 .env
 .env.*
 !example.env

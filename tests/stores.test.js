@@ -233,7 +233,7 @@ describe('s3 source', () => {
 describe('createSourceFromConfig', () => {
   it('rejects unknown store types', () => {
     expect(() => createSourceFromConfig(getConfig({ CREDENTIAL_STORE: 'nope' }))).toThrow(
-      /Unknown CREDENTIAL_STORE/
+      /Unknown CREDENTIAL_STORE.*http/
     );
   });
 });

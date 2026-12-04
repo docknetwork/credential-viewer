@@ -20,6 +20,7 @@ The viewer runs entirely on your own infrastructure. It keeps credentials in **y
 [Production checklist](#production-checklist) ·
 [Adding credentials](#adding-credentials) ·
 [Storage](#storage) ·
+[Moving from Truvera-hosted credentials](#moving-from-truvera-hosted-credentials) ·
 [How passwords work](#how-passwords-work) ·
 [The "Verified" badge](#the-verified-badge) ·
 [Settings reference](#settings-reference) ·
@@ -83,11 +84,16 @@ One viewer serves one mode. To offer both, run two viewers.
   MinIO or Cloudflare R2.
 - **Folder** (`CREDENTIAL_STORE=file`, the default): fine for a single server, as long as the
   folder is on a persistent, backed-up disk.
+- **Public URL** (`CREDENTIAL_STORE=http`): the quickest setup. Credentials are files at public
+  web addresses: a public S3 bucket, or any static web host. The viewer needs no AWS access, but
+  **anyone can download the encrypted files**, so passwords must be long and random. See
+  [Public bucket or static host](#public-bucket-or-static-host) for the trade-offs.
 
 **3. How will credentials get into storage?**
 
 - **Store API**: your issuing system sends each credential to the viewer over HTTPS, and the
-  viewer encrypts and saves it. Easiest to integrate. Requires password-protected mode.
+  viewer encrypts and saves it. Easiest to integrate. Requires password-protected mode, and
+  folder or S3 storage (not a public URL).
 - **Write to storage directly**: your issuing system encrypts each credential and writes it to
   the bucket or folder itself. The viewer then never needs write access, which is safer.
 
@@ -154,7 +160,9 @@ Work through these in order.
 The store API is a web address your issuing system can send credentials to. The viewer
 encrypts each credential with a password and saves it, then returns the links to share.
 
-The store API is **off by default** and only works in password-protected mode.
+The store API is **off by default**. It only works in password-protected mode, with folder or
+S3 storage. With a public URL (`CREDENTIAL_STORE=http`) the viewer cannot write, so use
+[Option B](#option-b-write-to-storage-directly) instead.
 
 #### Turn it on
 
@@ -249,12 +257,14 @@ restart the viewer. Other systems are not affected.
 ### Option B: Write to storage directly
 
 If you would rather the viewer never had write access, your issuing system can encrypt
-credentials itself and write the result to the bucket or folder. The file name is
+credentials itself and write the result to the bucket, folder or web host. The file name is
 `<key>.enc.json`, and the contents come from `encryptCredential` in
 [src/stores/envelope.js](src/stores/envelope.js).
 
 For occasional manual use, the encrypt script does this for you. It reads the same settings as
-the viewer, so it writes to the same folder or bucket:
+the viewer, so it writes to the same folder or bucket. With `CREDENTIAL_STORE=http` it cannot
+upload, so it saves the file in `./upload` (or `UPLOAD_DIR`) and prints the address to upload
+it to:
 
 ```bash
 CREDENTIAL_PASSWORD='the password' node --env-file=.env scripts/encrypt-credential.mjs credential.json my-key
@@ -272,6 +282,7 @@ Two settings decide where credentials are kept and how they are named:
 |---|---|---|
 | Folder (`CREDENTIAL_STORE=file`) | `$CREDENTIALS_DIR/<key>.json` | `$CREDENTIALS_DIR/<key>.enc.json` |
 | S3 (`CREDENTIAL_STORE=s3`) | `s3://$S3_BUCKET/$S3_PREFIX<key>.json` | `s3://$S3_BUCKET/$S3_PREFIX<key>.enc.json` |
+| Public URL (`CREDENTIAL_STORE=http`) | `$CREDENTIALS_URL<key>.json` | `$CREDENTIALS_URL<key>.enc.json` |
 
 `<key>` is the last part of the credential's link. A public `.json` file contains the
 credential JSON or a JWT.
@@ -325,6 +336,161 @@ the viewer, not the bucket.
 
 For S3-compatible services (MinIO, Cloudflare R2), also set `S3_ENDPOINT` and, usually,
 `S3_FORCE_PATH_STYLE=true`.
+
+### Public bucket or static host
+
+The quickest setup: put the encrypted credential files somewhere anyone can download them,
+and tell the viewer where that is. The viewer fetches them with ordinary web requests, so it
+needs no AWS access or other credentials. Any host that serves files over HTTPS works: a public
+S3 bucket, CloudFront, Google Cloud Storage, Azure Blob Storage, or a static web host.
+
+```bash
+CREDENTIAL_STORE=http
+CREDENTIALS_ENCRYPTED=true
+CREDENTIALS_URL=https://s3.us-east-1.amazonaws.com/my-credentials/credentials/
+```
+
+The viewer then reads `my-key` from `${CREDENTIALS_URL}my-key.enc.json`. `CREDENTIALS_URL`
+must start with `https://`.
+
+#### Private or public: which to choose
+
+| | Private S3 bucket (`s3`) | Public bucket or host (`http`) |
+|---|---|---|
+| Setup | Bucket, plus AWS access for the viewer | Bucket or host only |
+| Who can download the encrypted files | Only the viewer | **Anyone who knows or guesses a file's address** |
+| Password guessing | Only through the viewer, one attempt per request, so rate limiting works | Offline, as fast as the attacker's hardware allows, so rate limiting does not help |
+| Passwords you can safely use | Anything reasonable | **Long, random passwords only**, such as the ones the encrypt script generates |
+| Store API | Available | Not available. Upload files yourself |
+
+Each guess costs an attacker one scrypt derivation, which is deliberately slow. Even so, short
+or human-chosen passwords (`test`, `summer2026`, a date of birth) will be found quickly by
+anyone who downloads the file. Use generated passwords of at least 16 random characters.
+
+**Do not use a public URL with `CREDENTIALS_ENCRYPTED=false`** unless every credential is
+meant to be public: the files would be readable by anyone, without the viewer.
+
+#### Setting up a public S3 bucket
+
+1. Create a bucket, and turn off **Block public access** for bucket policies only.
+2. Add a bucket policy that lets anyone read files under your prefix, and nothing else. Replace
+   `my-credentials` and `credentials/`:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Sid": "PublicReadCredentials",
+         "Effect": "Allow",
+         "Principal": "*",
+         "Action": "s3:GetObject",
+         "Resource": "arn:aws:s3:::my-credentials/credentials/*"
+       }
+     ]
+   }
+   ```
+
+   **Do not allow `s3:ListBucket` publicly.** It would let anyone download the list of every
+   credential in the bucket. Without it, S3 answers "access denied" for a missing file, which
+   the viewer treats as "not found". (If every credential shows as not found, check
+   `CREDENTIALS_URL`. The viewer's log mentions the 403s.)
+
+3. Set `CREDENTIALS_URL` to `https://s3.<region>.amazonaws.com/<bucket>/<prefix>/`. This form
+   works for every bucket name, including names that contain dots.
+
+4. Encrypt and upload credentials:
+
+   ```bash
+   node --env-file=.env scripts/encrypt-credential.mjs credential.json my-key
+   aws s3 cp upload/ s3://my-credentials/credentials/ --recursive --content-type application/json
+   ```
+
+   The script prints a generated password and the links. Delete the local `upload/` folder
+   once the files are uploaded.
+
+On other hosts, the equivalent rules apply: files must be publicly readable by their exact
+address, and directory listing must be off.
+
+## Moving from Truvera-hosted credentials
+
+If Truvera has been storing your password-protected credentials, the viewer can serve them
+from your own storage, with the passwords your holders already have. Nothing needs to be
+decrypted or re-encrypted, and you do not need to know the passwords.
+
+### What you receive
+
+Dock provides an export of your credentials, still encrypted, in folders named after the
+address they were issued under:
+
+```
+creds.truvera.io/
+  c23cf59e9c3202f55215647dc04fd4ae7d7231814e377a1aff54902c25535b76
+  ...
+creds.dock.io/
+  ...
+```
+
+Each file name is a fingerprint (SHA-256 hash) of the credential's original address, so the
+names do not match the links. The viewer works out which file belongs to which link. **Keep
+the folder structure and file names exactly as delivered.**
+
+### Set it up
+
+1. **Choose private storage:** a private S3 bucket (recommended) or a folder on the server.
+   **Do not put these files in a public bucket or on a public web host.** Truvera's encryption
+   is much weaker than the viewer's own (see [Security](#security-of-moved-credentials)), so
+   the files must only be reachable through the viewer, where password attempts can be
+   rate-limited.
+
+2. **Copy the export in**, keeping its folders. For S3:
+
+   ```bash
+   aws s3 cp truvera-export/ s3://my-credentials/credentials/ --recursive
+   ```
+
+   For a folder, copy the export's folders into `CREDENTIALS_DIR`.
+
+3. **Add these settings**, alongside the usual ones for your storage
+   ([S3](#s3) or folder):
+
+   ```bash
+   CREDENTIALS_ENCRYPTED=true
+   LEGACY_CREDENTIAL_BASE_URIS=https://creds.truvera.io,https://creds.dock.io
+   ```
+
+   List one address for each top-level folder in your export: a folder named
+   `creds.truvera.io` means `https://creds.truvera.io`. Testnet exports use
+   `https://creds-testnet.truvera.io`.
+
+4. **Restart the viewer and test** with a credential whose password you know (see below).
+
+### What changes for holders
+
+- **The address changes, nothing else does.** A credential that was at
+  `https://creds.truvera.io/0060dffd…` is now at `https://<your viewer>/0060dffd…`: the part
+  after the last `/` stays the same.
+- **Passwords stay the same.** Old share links that include the password (`?p=...` or
+  `?password=...`) also work once the start of the address is changed.
+- The credential's ID inside the credential itself still refers to the Truvera address. That is
+  expected: the ID is part of the signed credential and cannot be changed.
+
+New credentials you add through the [store API](#option-a-store-api) or the
+[encrypt script](#option-b-write-to-storage-directly) use the viewer's own, stronger format.
+Both formats can be stored side by side in the same bucket or folder.
+
+### Security of moved credentials
+
+Truvera encrypted credentials with a fast hash of the password (MD5) and a fixed nonce. Anyone
+who obtains a file can test hundreds of thousands of passwords per second on an ordinary
+computer, and short passwords will be found quickly. That is why:
+
+- the files must stay in private storage, readable only by the viewer;
+- password attempts must be rate-limited at your proxy (see the
+  [production checklist](#production-checklist)).
+
+For the strongest protection, reissue important credentials over time through the viewer's
+own format, with new, generated passwords.
 
 ## How passwords work
 
@@ -389,8 +555,10 @@ Settings are environment variables. In production, put them in `.env` (see
 | `SITE_URL` | `http://127.0.0.1:3001` | Your public address. **Set this in production.** |
 | `CREDENTIAL_BASE_URI` | `SITE_URL` | The start of credential IDs. A request for `/<key>` looks up `${CREDENTIAL_BASE_URI}/<key>`. |
 | `CREDENTIALS_ENCRYPTED` | `false` | `true` for password-protected credentials. |
-| `CREDENTIAL_STORE` | `file` | `file` or `s3`. |
+| `CREDENTIAL_STORE` | `file` | `file`, `s3` or `http`. |
 | `CREDENTIALS_DIR` | `./data/credentials` | Folder storage location. |
+| `CREDENTIALS_URL` | | Public address of the credential files, for `http`. Must start with `https://`. |
+| `LEGACY_CREDENTIAL_BASE_URIS` | | Serve credentials exported from Truvera. The addresses they were issued under, comma-separated. See [Moving from Truvera-hosted credentials](#moving-from-truvera-hosted-credentials). |
 | `S3_BUCKET` | | S3 bucket name. Required for S3. |
 | `S3_PREFIX` | | Folder inside the bucket, for example `credentials/`. |
 | `S3_ENDPOINT` | | Only for S3-compatible services. |

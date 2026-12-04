@@ -24,7 +24,8 @@
     "next": "16.4.6",
     "qrcode": "^1.5.1",
     "react": "18.x",
-    "react-dom": "18.x"
+    "react-dom": "18.x",
+    "tweetnacl": "1.0.3"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^5.0.0",

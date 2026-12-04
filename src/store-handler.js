@@ -79,6 +79,12 @@ function looksLikeCredential(raw) {
 // The credential is always stored encrypted, and an existing key is never overwritten (409).
 export function createStoreHandler({ source, config }) {
   const tokens = parseApiTokens(config.storeApiTokens);
+  if (tokens.length && typeof source.write !== 'function') {
+    throw new Error(
+      `STORE_API_TOKENS is set but CREDENTIAL_STORE=${config.credentialStore} is read-only. ` +
+        'The store API needs CREDENTIAL_STORE=file or s3.'
+    );
+  }
   if (tokens.length && !config.encryptedCredentials) {
     throw new Error(
       'STORE_API_TOKENS is set but CREDENTIALS_ENCRYPTED is not "true". The store API saves ' +
