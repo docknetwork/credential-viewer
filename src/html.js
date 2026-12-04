@@ -1,14 +1,14 @@
 import { escapeHTML } from './sanitize.js';
 
-export function wrapHTMLTags(content, { siteUrl, title, styles = ['globals'], extraHead = '' }) {
+// Assets are linked by path, not SITE_URL, so they load from whatever address the page was
+// opened on (for example localhost vs 127.0.0.1, or behind a proxy).
+export function wrapHTMLTags(content, { title, styles = ['globals'], extraHead = '' }) {
   return `<!doctype html>
 <html>
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="minimum-scale=1, initial-scale=1, width=device-width" />
-    ${styles
-      .map((style) => `<link rel="stylesheet" href="${siteUrl}/styles/${style}.css"/>`)
-      .join('\n')}
+    ${styles.map((style) => `<link rel="stylesheet" href="/styles/${style}.css"/>`).join('\n')}
     <title>${escapeHTML(title)}</title>
     <style>html { -webkit-print-color-adjust: exact; }</style>
     ${extraHead}
@@ -29,7 +29,7 @@ export function errorPage(message, config) {
       </div>
     </div>
   `,
-    { siteUrl: config.siteUrl, title: config.pageTitle }
+    { title: config.pageTitle }
   );
 }
 
@@ -58,8 +58,8 @@ export function passwordPage(config, error = '') {
     `
     <div class="password-wrapper">
       <form method="POST" class="password-form">
-        <img src="${config.siteUrl}/circle-bg.svg" class="circle-bg" alt="" />
-        <img src="${config.siteUrl}/lock-icon.svg" class="lock-icon" alt="" />
+        <img src="/circle-bg.svg" class="circle-bg" alt="" />
+        <img src="/lock-icon.svg" class="lock-icon" alt="" />
         <h1>Password Protected</h1>
         <p>${escapeHTML(error || 'Please enter the password created with this credential.')}</p>
         <input type="password" name="p" placeholder="Password" autocomplete="off" />
@@ -69,6 +69,6 @@ export function passwordPage(config, error = '') {
     </div>
     <script>${FRAGMENT_PASSWORD_SCRIPT}</script>
   `,
-    { siteUrl: config.siteUrl, title: config.pageTitle }
+    { title: config.pageTitle }
   );
 }

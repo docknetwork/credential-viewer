@@ -552,7 +552,7 @@ Settings are environment variables. In production, put them in `.env` (see
 
 | Setting | Default | Description |
 |---|---|---|
-| `SITE_URL` | `http://127.0.0.1:3001` | Your public address. **Set this in production.** |
+| `SITE_URL` | `http://127.0.0.1:3001` | Your public address, used in the links the store API and encrypt script return, and as the default `CREDENTIAL_BASE_URI`. **Set this in production.** |
 | `CREDENTIAL_BASE_URI` | `SITE_URL` | The start of credential IDs. A request for `/<key>` looks up `${CREDENTIAL_BASE_URI}/<key>`. |
 | `CREDENTIALS_ENCRYPTED` | `false` | `true` for password-protected credentials. |
 | `CREDENTIAL_STORE` | `file` | `file`, `s3` or `http`. |

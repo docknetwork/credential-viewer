@@ -41,7 +41,7 @@ function badgeHTML(result, config) {
   if (result.verified) {
     return `
       <div class="dock-verified">
-        <img src="${config.siteUrl}/check.svg" alt="" />
+        <img src="/check.svg" alt="" />
         Verified
         <span class="tooltip">${escapeHTML(config.verifiedTooltip)}</span>
       </div>`;
@@ -49,7 +49,7 @@ function badgeHTML(result, config) {
   return `
     <div class="dock-verified error">
       ${result.error ? `<span class="tooltip">${escapeHTML(result.error)}</span>` : ''}
-      <img src="${config.siteUrl}/error.svg" alt="" />
+      <img src="/error.svg" alt="" />
       Invalid Credential
     </div>`;
 }
@@ -117,7 +117,6 @@ export async function renderCredentialPage(
     </div>`;
 
   return wrapHTMLTags(body, {
-    siteUrl: config.siteUrl,
     title: config.pageTitle,
     styles,
     extraHead: `<style>${printStyles(size, orientation)}</style>`,

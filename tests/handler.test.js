@@ -166,3 +166,19 @@ describe('handler', () => {
     });
   });
 });
+
+describe('asset links', () => {
+  it('use paths rather than SITE_URL, so they load from any address', async () => {
+    const config = testConfig({ SITE_URL: 'https://elsewhere.test' });
+    const page = (
+      await run(mockReq({ path: 'abc', html: true }), { config, verifier: alwaysVerified })
+    ).body;
+    const prompt = (await run(mockReq({ path: 'locked', html: true }), { config })).body;
+    for (const html of [page, prompt]) {
+      expect(html).not.toContain('elsewhere.test/styles');
+      expect(html).toContain('href="/styles/globals.css"');
+    }
+    expect(page).toContain('src="/check.svg"');
+    expect(prompt).toContain('src="/lock-icon.svg"');
+  });
+});
