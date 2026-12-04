@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { ensureJSONVC } from './ensure-json-vc.js';
+import { shareLink } from './share-link.js';
 import { isValidKey, objectName } from './stores/credential-store.js';
 import { encryptCredential } from './stores/envelope.js';
 
@@ -157,12 +158,11 @@ export function createStoreHandler({ source, config }) {
     console.warn(`Store API: "${caller}" stored credential ${finalKey}`);
 
     const url = `${config.siteUrl}/${finalKey}`;
-    const p = encodeURIComponent(Buffer.from(finalPassword, 'utf8').toString('base64'));
     res.status(201).json({
       key: finalKey,
       id: `${config.credentialBaseUri}/${finalKey}`,
       url,
-      shareUrl: `${url}?p=${p}`,
+      shareUrl: shareLink(url, finalPassword),
       ...(!password && { password: finalPassword }),
     });
   };

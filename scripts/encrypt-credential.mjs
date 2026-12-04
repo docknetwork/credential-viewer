@@ -9,6 +9,7 @@
 import crypto from 'crypto';
 import { promises as fs } from 'fs';
 import { getConfig } from '../src/config.js';
+import { shareLink } from '../src/share-link.js';
 import { createSourceFromConfig, isValidKey, objectName } from '../src/stores/credential-store.js';
 import { encryptCredential, parseCredential } from '../src/stores/envelope.js';
 
@@ -29,10 +30,9 @@ const location = await createSourceFromConfig(config).write(
 );
 
 const link = `${config.siteUrl}/${key}`;
-const p = Buffer.from(password, 'utf8').toString('base64');
 console.warn(`Wrote ${location}`);
 console.warn(`Link (prompts for password): ${link}`);
-console.warn(`Link (password embedded):    ${link}?p=${encodeURIComponent(p)}`);
+console.warn(`Link (password embedded):    ${shareLink(link, password)}`);
 if (!process.env.CREDENTIAL_PASSWORD) {
   console.warn(`Generated password: ${password}`);
 }

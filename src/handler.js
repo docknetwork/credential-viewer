@@ -76,6 +76,9 @@ export function createHandler({ store, verifier, config }) {
     const key = requestedKey(req);
     const id = key ? `${config.credentialBaseUri}/${key}` : '';
 
+    // From the password form (POST field `p`; share links submit their #p= fragment the same
+    // way) or, for older share links and API clients, a base64 `?p=` query parameter. Prefer
+    // POST: query strings end up in server and proxy logs.
     const password =
       (req.query.p && decodeQueryPassword(req.query.p)) || (req.body && req.body.p) || '';
 

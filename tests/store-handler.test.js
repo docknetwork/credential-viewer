@@ -81,8 +81,9 @@ describe('store API', () => {
     expect(password.length).toBeGreaterThanOrEqual(24);
     expect(id).toBe(`https://viewer.test/${key}`);
     expect(url).toBe(`https://viewer.test/${key}`);
-    const p = new URL(shareUrl).searchParams.get('p');
-    expect(Buffer.from(p, 'base64').toString('utf8')).toBe(password);
+    const link = new URL(shareUrl);
+    expect(link.search).toBe('');
+    expect(Buffer.from(link.hash.replace(/^#p=/, ''), 'base64url').toString('utf8')).toBe(password);
 
     const stored = source.objects.get(`${key}.enc.json`);
     expect(stored).not.toContain('Example Issuer');

@@ -33,6 +33,26 @@ export function errorPage(message, config) {
   );
 }
 
+// Submits a password from a share link's fragment (#p=<base64url>, see share-link.js). The
+// fragment is removed from the address bar first, so it is not kept in the URL or history, and
+// a wrong password cannot cause a resubmit loop.
+export const FRAGMENT_PASSWORD_SCRIPT = `(function () {
+  var match = /(?:^#|&)p=([^&]*)/.exec(location.hash);
+  if (!match) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    var b64 = decodeURIComponent(match[1]).replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+    var form = document.querySelector('.password-form');
+    form.elements.p.value = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    form.style.visibility = 'hidden';
+    form.submit();
+  } catch (e) {
+    // Malformed fragment: leave the form for the visitor to type the password.
+  }
+})();`;
+
 export function passwordPage(config, error = '') {
   return wrapHTMLTags(
     `
@@ -47,6 +67,7 @@ export function passwordPage(config, error = '') {
         <input type="submit" value="View credential" />
       </form>
     </div>
+    <script>${FRAGMENT_PASSWORD_SCRIPT}</script>
   `,
     { siteUrl: config.siteUrl, title: config.pageTitle }
   );

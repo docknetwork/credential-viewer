@@ -136,8 +136,9 @@ Work through these in order.
    - **Rate-limit requests** per IP address, to slow down password guessing. Allow enough for
      normal use: opening a credential loads a few stylesheets and images too. A limit of around
      30 requests per minute per IP address is a reasonable start.
-   - Make sure the proxy does not write full request URLs to logs that many people can read.
-     Share links include the password in the URL (see [Security notes](#security-notes)).
+   - If anyone still uses older share links with `?p=` in them, make sure the proxy does not
+     write full request URLs to logs that many people can read. Current share links (`#p=`)
+     keep the password out of logs (see [How passwords work](#how-passwords-work)).
 
 6. **Check it works:** store a test credential (see [Adding credentials](#adding-credentials)),
    open its link, and confirm that a wrong password is rejected.
@@ -208,15 +209,16 @@ A successful request returns `201 Created`:
   "key": "q8cZ3Rk0b1Xv2nYp4LmA9w",
   "id": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w",
   "url": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w",
-  "shareUrl": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w?p=...",
+  "shareUrl": "https://credentials.example.com/q8cZ3Rk0b1Xv2nYp4LmA9w#p=...",
   "password": "Xk2...only included if the viewer generated it"
 }
 ```
 
 - `url` asks for the password when opened. Send the password separately, for example by a
   different channel.
-- `shareUrl` has the password built in and opens without asking. It is convenient, but anyone
-  who gets the link can open the credential.
+- `shareUrl` has the password built in (after the `#`) and opens without asking. It is
+  convenient, but anyone who gets the link can open the credential. Browsers never send the
+  part after `#` to the server, so the password does not appear in server or proxy logs.
 - **The viewer does not keep the password.** Pass it on (or save it) straight away. If it is
   lost, the credential cannot be opened, and you need to store it again under a new key.
 
@@ -346,8 +348,14 @@ What this means for you:
 - The viewer asks for a password before checking whether a credential exists, so nobody
   without a password can tell which links are real.
 
-Passwords reach the viewer from its password form, or from a share link (`?p=` followed by the
-base64-encoded password).
+Passwords reach the viewer only through its password form, sent in the body of an HTTPS
+request. A share link (`#p=` followed by the password, base64url-encoded) works by filling in
+and submitting that form for the visitor. The password is removed from the address bar before
+the form is submitted.
+
+Links in the older form `?p=<base64 password>` still work. Avoid creating them: unlike `#p=`,
+the password is sent as part of the address, so it ends up in server and proxy logs. Programs
+fetching JSON can send the password in the request body instead: `POST` with a `p` field.
 
 ## The "Verified" badge
 
@@ -400,10 +408,12 @@ Settings are environment variables. In production, put them in `.env` (see
 
 - **HTTPS is required in production.** Passwords, share links and API tokens are all sent with
   requests.
-- **Share links contain the password.** A `shareUrl` (`?p=...`) can end up in browser history
-  and in proxy or server logs. Use the plain `url` and send the password separately when that
-  matters. The viewer sets `Referrer-Policy: no-referrer`, so the link does not leak to other
-  websites.
+- **Share links contain the password.** Anyone who has a `shareUrl` can open the credential, so
+  treat it like the password itself. The password is after the `#`, which browsers never send
+  to the server, so it stays out of server and proxy logs, and the viewer removes it from the
+  address bar on arrival. Use the plain `url` and send the password separately when that
+  matters. (Older `?p=` links do put the password in logs; see
+  [How passwords work](#how-passwords-work).)
 - **Rate-limit password attempts** at your proxy or firewall. The viewer does not limit them
   itself.
 - **API tokens are like passwords.** Keep them in a secrets manager, give each system its own,
